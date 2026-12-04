@@ -21,6 +21,8 @@ This repository provides the official PyTorch implementation of the following **
 22/04/2024: Project page built
 >
 15/11/2024: Project v1.2 update
+>
+04/12/2026: Reproducibility fixes. The classifier data loader used only 1 of the 64 sampled frames (the rest were zeros); this affected training and evaluation with `main_classifier.py` and is now fixed. Added an evaluation-only mode to `main_classifier.py`, set the `demo.py` defaults to the setting used in the paper (64 input frames, median filter size 9), and documented the evaluation protocol and the evaluated videos (see [Test](#test)).
 
 All code and datasets related to this work will be made available. 
 
@@ -41,21 +43,41 @@ python data/download_video_from_URL_SSBD_ESBD.py
 python data/parse_SSBD_dataset.py
 python data/parse_ESBD_dataset.py
 python data/download_video_from_URL_countix.py
-python data/parse_countix_dataset.py
+python data/parse_counitx_dataset.py
 ```
+
+- Set `file_dir` at the top of each parse script to your data folder. The video file names must match the annotation files:
+  - SSBD: `<DATA_ROOT>/SSBD/Dataset_revised_ych/<Class>/v_<Class>_NN.mp4`, where `<url>` in `data/Annotations_revised_SSBD/v_<Class>_NN.xml` gives the YouTube video.
+  - ESBD: `<DATA_ROOT>/ESBD/Dataset/<Class>/watch_v=<id>.mp4`, matching `data/Annotation_revised_ESBD/<Class>/watch_v=<id>.xml`.
+  - The download scripts use `pytube`. If it fails, download the videos with another tool and name them as above.
+- The parse scripts create the per-frame ground truth (`<Class>_per_frame_periodicity_colorful/*.npy`) and the trimmed segments of each behavior (`<Class>_parsed/*.mp4`).
 
 - To train code, run the command below:
 ```python
-python main_classifier.py
+python main_classifier.py --train_DB ESBD --test_DB SSBD --data_root <DATA_ROOT> --model_name <NAME>
 python main_repdetector.py
 ```
 
 ## Test
 
-- To test code, run the command below:
+`<DATA_ROOT>` is the folder that contains `SSBD/` and `ESBD/`.
+
+**1. Segment-level classification (the accuracies reported in the paper).**
+The classifier trained on one dataset is evaluated on all annotated segments (`<Class>_parsed`) of the other dataset, with 64 input frames.
 ```python
-python demo.py --data_choice 'ESBD' or 'SSBD'
+python main_classifier.py --eval_only --train_DB ESBD --test_DB SSBD --checkpoint checkpoints/RRB_RA_Net_tr_ESBD_parsing.checkpoint --model_name eval_SSBD --data_root <DATA_ROOT>
+python main_classifier.py --eval_only --train_DB SSBD --test_DB ESBD --checkpoint checkpoints/RRB_RA_Net_tr_SSBD_parsing.checkpoint --model_name eval_ESBD --data_root <DATA_ROOT>
 ```
+Expected accuracy: 88.3% on SSBD (182/206 segments) and 88.6% on ESBD (365/412 segments).
+
+**2. End-to-end detection and classification on untrimmed videos.**
+```python
+python demo.py --data_choice SSBD --data_root <DATA_ROOT> --visualize_result False
+python demo.py --data_choice ESBD --data_root <DATA_ROOT> --visualize_result False
+```
+`demo.py` runs the full pipeline (repetition detection, then classification of the detected segments) and reports a different metric from 1: video-level classification accuracy and per-frame repetition detection scores. With the default settings, the video-level accuracy on our copies of the videos is 79.7% on SSBD (59 videos) and 90.8% on ESBD (87 videos). A few videos with low-confidence predictions can change between software environments. Use `--visualize_result True` to display the results (requires a display).
+
+**Evaluated videos.** SSBD and ESBD are distributed as YouTube links, and some videos are no longer available, so your set of videos may differ from ours. The videos we evaluated are listed in `data/eval_videos_SSBD.txt` and `data/eval_videos_ESBD.txt`. `demo.py` evaluates only the videos that have a ground-truth file.
 
 
 ## Model

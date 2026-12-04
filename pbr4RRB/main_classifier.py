@@ -1,5 +1,5 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = '0'
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", '0')
 import torch
 import argparse
 import json
@@ -13,8 +13,6 @@ from torchvision import models
 from sklearn.metrics import confusion_matrix, classification_report
 from sklearn.metrics import precision_recall_fscore_support as score
 from RRBNet.RepClsModel import VideoSwinTransformerModel, VideoMAE, I3D
-from thop import profile
-from ptflops import get_model_complexity_info
 
 eps = 1e-7
 
@@ -38,11 +36,16 @@ def parse_args():
     parser.add_argument('--vid_sample_len', type=int, default=64) #videomae: 16,  VST/I3D: 64,
     parser.add_argument('--backbone', type=str, default='VST', choices=['VST', 'VideoMAE',  'I3D'])
 
-    parser.add_argument('--train_DB', type=list, default=['ESBD'], choices=['SSBD', 'ESBD'])
-    parser.add_argument('--test_DB', type=list, default=['SSBD'], choices=['SSBD', 'ESBD'])
+    parser.add_argument('--data_root', type=str, default='/home/ych/data', help='folder that contains SSBD/ and ESBD/')
+    parser.add_argument('--train_DB', type=str, nargs='+', default=['ESBD'], choices=['SSBD', 'ESBD'])
+    parser.add_argument('--test_DB', type=str, nargs='+', default=['SSBD'], choices=['SSBD', 'ESBD'])
     parser.add_argument('--crop_ROI', type=str, default='whole', choices=['whole'])
 
     parser.add_argument('--train', action='store_true', default=True, help='training')
+    parser.add_argument('--eval_only', action='store_true', default=False,
+                        help='skip training and evaluate --checkpoint (or the model saved under --model_name)')
+    parser.add_argument('--checkpoint', type=str, default=None,
+                        help='classifier checkpoint to evaluate, e.g. checkpoints/RRB_RA_Net_tr_ESBD_parsing.checkpoint')
     parser.add_argument('--model_name', type=str, default='temp')
 
     return parser
@@ -166,6 +169,7 @@ def _test(model, dataloaders, phase, device=None):
             output = model(rgb)
             preds = torch.argmax(output, dim=-1)
 
+            running_corrects += torch.sum(preds == label.data)
             ndata += rgb.size(0)
 
             label_pred.append(preds.cpu().detach().numpy())
@@ -193,7 +197,10 @@ def _test_model(model, dataloaders, args, device, phase):
     #if args.train is False:
     if phase == 'test':
 
-        testmodel_filename = (args.checkpointdir + '/logs/logs_classifier/' + args.model_name + '/model_50.checkpoint')
+        if args.checkpoint is not None:
+            testmodel_filename = args.checkpoint
+        else:
+            testmodel_filename = (args.checkpointdir + '/logs/logs_classifier/' + args.model_name + '/model_%d.checkpoint' % args.epochs)
 
         print('Loading from: ', testmodel_filename)
         state_dict = torch.load(testmodel_filename)
@@ -242,7 +249,8 @@ if __name__ == "__main__":
     num_class = max(dataloaders['train'].dataset.labels) + 1
 
     if args.backbone == 'VST':
-        model = VideoSwinTransformerModel(num_classes=num_class) # -->> hugging face나 timm에 좀 쉽게 돼있는 모델 찾아보자.
+        # Kinetics-600 initial weights are only needed for training
+        model = VideoSwinTransformerModel(num_classes=num_class, load_pretrained=not args.eval_only)
     elif args.backbone == 'VideoMAE':
         model = VideoMAE(num_classes=num_class)
     elif args.backbone == 'I3D':
@@ -267,7 +275,7 @@ if __name__ == "__main__":
 
     #flops_, params_ptflops = get_model_complexity_info(model, (3, 16, 224, 224), as_strings=True, print_per_layer_stat=True)
 
-    if args.train:
+    if args.train and not args.eval_only:
 
         train_path = os.path.join('checkpoints/logs/logs_classifier', args.model_name)
         Path(train_path).mkdir(parents=True, exist_ok=True)
@@ -281,6 +289,7 @@ if __name__ == "__main__":
         _train_model(model, dataloaders, args, device)
     else:
 
+        Path(os.path.join('checkpoints/logs/logs_classifier', args.model_name)).mkdir(parents=True, exist_ok=True)
         with open(os.path.join('checkpoints/logs/logs_classifier', args.model_name, 'test_args.txt'), 'w') as f:
             json.dump(args.__dict__, f, indent=2)
 

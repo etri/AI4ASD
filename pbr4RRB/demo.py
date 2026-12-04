@@ -1,5 +1,5 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = '0'
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", '0')
 
 import torch.backends.cudnn as cudnn
 import argparse
@@ -22,12 +22,23 @@ m = nn.Softmax(dim=1)
 eps = 1e-7
 
 
+def str2bool(v):
+    if isinstance(v, bool):
+        return v
+    if v.lower() in ('true', '1', 'yes', 'y'):
+        return True
+    if v.lower() in ('false', '0', 'no', 'n'):
+        return False
+    raise argparse.ArgumentTypeError('boolean value expected, got {}'.format(v))
+
+
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument('--batch_size', help='Batch Size.', type=int, default=1)
     parser.add_argument('--j', dest='num_workers', type=int, help='Dataloader CPUS', default=0)
 
     # User parameters (thresholds)
+    parser.add_argument('--data_root', type=str, default='/home/ych/data', help='folder that contains SSBD/ and ESBD/')
     parser.add_argument('--data_choice', type=str, help='data choice', default='SSBD', choices=['SSBD', 'ESBD'])
     parser.add_argument('--input', type=str, default='video', help='input_data_select', choices=['mkv', 'video'])
 
@@ -35,9 +46,9 @@ def parse_args():
     parser.add_argument('--max_frame_len', type=int, default=54000000) ####### for long long video, 9000(5minute), 5400(3minute)
     parser.add_argument('--vid_len_th', type=int, default=900)  # 900
     parser.add_argument('--div_seq_len', type=int, default=900)  # 900
-    parser.add_argument('--normalize_vid_len', type=int, default=16)  #videomae:16, VST/I3D: 64
+    parser.add_argument('--normalize_vid_len', type=int, default=64)  # VST classifier is trained with 64 frames (videomae: 16)
     parser.add_argument('--consecutive_len_th', type=int, default=30)  # 30
-    parser.add_argument('--median_filter_w_size', type=int, default=51)  ########### 9, 31, 51
+    parser.add_argument('--median_filter_w_size', type=int, default=9)  # setting used in the paper
     parser.add_argument('--method', type=int, default=2, choices=[1, 2])
     parser.add_argument('--aggre_method', type=str, default='all', choices=['top-1', 'top-k', 'all'])
     parser.add_argument('--detect_periodicity', type=str, default='detect', choices=['detect', 'uniform', 'gt'])
@@ -45,11 +56,11 @@ def parse_args():
     parser.add_argument('--prob_conf_th', type=float, default=0.0) #0.5:real-world, 0:public
 
     # Visualize Flag
-    parser.add_argument('--showFps', type=bool, default=False)
+    parser.add_argument('--showFps', type=str2bool, default=False)
     parser.add_argument('--viz_scale', type=int, default=1)  # 2
-    parser.add_argument('--visualize_result', type=bool, default=True)
-    parser.add_argument('--saveVideo', type=bool, default=False)
-    parser.add_argument('--saveResult', type=bool, default=False)
+    parser.add_argument('--visualize_result', type=str2bool, default=True)  # needs a display (cv2.imshow); use False on headless servers
+    parser.add_argument('--saveVideo', type=str2bool, default=False)
+    parser.add_argument('--saveResult', type=str2bool, default=False)
     
     return parser
 
@@ -58,7 +69,7 @@ if __name__ == '__main__':
 
     parser = parse_args()
     args = parser.parse_args()
-    args.datadir = os.path.join('/home/ych/data', args.data_choice)
+    args.datadir = os.path.join(args.data_root, args.data_choice)
     args.annotate_dir = args.datadir + '/Annotations_revised_ych/'
 
     print("The configuration of this run is:")

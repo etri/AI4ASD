@@ -402,7 +402,7 @@ class BottleNeck(nn.Module):
 
 class VideoSwinTransformerModel(nn.Module):
 
-    def __init__(self, mode=None, num_classes=3):
+    def __init__(self, mode=None, num_classes=3, load_pretrained=True):
         super(VideoSwinTransformerModel, self).__init__()
 
         from mmcv import Config
@@ -417,7 +417,7 @@ class VideoSwinTransformerModel(nn.Module):
         cfg = Config.fromfile(config)
         self.model = build_model(cfg.model, train_cfg=None, test_cfg=cfg.get('test_cfg'))
 
-        if self.mode == 'demo':
+        if self.mode == 'demo' or not load_pretrained:
             pass
         else:
             checkpoint = 'checkpoints/swin_base_patch244_window877_kinetics600_22k.pth'

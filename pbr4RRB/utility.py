@@ -9,8 +9,6 @@ import operator
 import torch.nn as nn
 import copy
 #import clip
-import mxnet as mx
-import cmapy
 import itertools
 import csv
 import random
