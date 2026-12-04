@@ -26,7 +26,7 @@ def get_train_test_list_SSBD(args):
     random.seed('2023-07-03')
     action_cls =['ArmFlapping_parsed', 'Spinning_parsed', 'HeadBanging_parsed']
 
-    folder_dir = '/home/ych/data/SSBD/Dataset_revised_ych/'
+    folder_dir = os.path.join(getattr(args, 'data_root', '/home/ych/data'), 'SSBD', 'Dataset_revised_ych') + '/'
     train_list = []
     train_labels = []
     test_list = []
@@ -82,7 +82,7 @@ def get_train_test_list_ESBD(args):
 
     action_cls = ['ArmFlapping_parsed', 'Spinning_parsed', 'HeadBanging_parsed', 'HandAction_parsed']
 
-    folder_dir = '/home/ych/data/ESBD/Dataset/'
+    folder_dir = os.path.join(getattr(args, 'data_root', '/home/ych/data'), 'ESBD', 'Dataset') + '/'
     train_list = []
     train_labels = []
     test_list = []
@@ -372,7 +372,7 @@ def load_video_and_sampling(path, vid_sample_len=64, stage='train', args=None):
 
             frame = cv2.resize(frame, dsize=(width, height))
             video[np_idx, :, :, :] = frame.astype(np.float32)
-            # np_idx += 1
+            np_idx += 1
             # print(np_idx)
             # save_name = 'imgs/' + str(fr_idx) + '.png'
             # cv2.imwrite(save_name, frame)

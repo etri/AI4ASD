@@ -59,53 +59,36 @@ class DATA(Dataset):
                  args=None):
 
         if args.data_choice == 'SSBD':
-
             action_cls = ['ArmFlapping', 'Spinning', 'HeadBanging']
             basename = os.path.join(root_dir, 'Dataset_revised_ych')
-
-            self.input_list = []
-            self.labels = []
-            self.gt_list = []
-
-            for i in range(len(action_cls)):
-
-                basename_cls = os.path.join(basename,action_cls[i])
-                input_list = []
-                input_list += [os.path.join(basename_cls, f) for f in sorted(os.listdir(basename_cls)) if
-                                            f.split(".")[-1] == "mp4" or f.split(".")[-1] == "avi"]
-                self.input_list.append(input_list)
-                labels = [i for j in range(len(self.input_list[i]))]
-                self.labels.append(labels)
-
-                gt_cls = os.path.join(basename, action_cls[i]) + '_per_frame_periodicity_colorful'
-                self.gt_list += [os.path.join(gt_cls, f) for f in sorted(os.listdir(gt_cls)) if f.split(".")[-1] == "npy"]
-
-            self.input_list = list(itertools.chain.from_iterable(self.input_list))
-            self.labels = list(itertools.chain.from_iterable(self.labels))
-
+            label_of = lambda i: i
         elif args.data_choice == 'ESBD':
-
             action_cls = ['ArmFlapping', 'Spinning', 'HeadBanging', 'HandAction']
             basename = os.path.join(root_dir, 'Dataset')
+            label_of = lambda i: i % (len(action_cls) - 1)  # handaction+armflapping same class
 
-            self.input_list = []
-            self.labels = []
-            self.gt_list = []
+        self.input_list = []
+        self.labels = []
+        self.gt_list = []
 
-            for i in range(len(action_cls)):
-                basename_cls = os.path.join(basename, action_cls[i])
-                input_list = []
-                input_list += [os.path.join(basename_cls, f) for f in sorted(os.listdir(basename_cls)) if
-                               f.split(".")[-1] == "mp4" or f.split(".")[-1] == "avi"]
-                self.input_list.append(input_list)
-                labels = [i%(len(action_cls)-1) for j in range(len(self.input_list[i]))] # handaction+armflapping same class
-                self.labels.append(labels)
+        # pair each video with the ground-truth file of the same name
+        # (videos without a ground-truth file, e.g. not annotated, are skipped)
+        for i in range(len(action_cls)):
+            basename_cls = os.path.join(basename, action_cls[i])
+            gt_cls = basename_cls + '_per_frame_periodicity_colorful'
 
-                gt_cls = os.path.join(basename, action_cls[i]) + '_per_frame_periodicity_colorful'
-                self.gt_list += [os.path.join(gt_cls, f) for f in sorted(os.listdir(gt_cls)) if f.split(".")[-1] == "npy"]
+            for f in sorted(os.listdir(basename_cls)):
+                if f.split(".")[-1] not in ("mp4", "avi"):
+                    continue
+                gt_path = os.path.join(gt_cls, os.path.splitext(f)[0] + '.npy')
+                if not os.path.exists(gt_path):
+                    print('skip (no ground-truth file): {}'.format(os.path.join(basename_cls, f)))
+                    continue
+                self.input_list.append(os.path.join(basename_cls, f))
+                self.labels.append(label_of(i))
+                self.gt_list.append(gt_path)
 
-            self.input_list = list(itertools.chain.from_iterable(self.input_list))
-            self.labels = list(itertools.chain.from_iterable(self.labels))
+        print('{}: {} videos with ground truth'.format(args.data_choice, len(self.input_list)))
 
         self.transform = transform
         self.root_dir = root_dir
